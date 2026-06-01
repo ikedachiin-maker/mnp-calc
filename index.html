@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>法人MNP 収支・キャッシュフロー計算ツール</title>
+<style>
+:root{
+  --bg:#0f1729; --panel:#16213a; --panel2:#1d2b48; --line:#2b3c5e;
+  --txt:#e8eef7; --muted:#9fb0ca; --accent:#4f8cff; --accent2:#2f6ad9;
+  --pos:#37d39b; --neg:#ff6b6b; --warn:#ffb443; --deposit:#a78bfa;
+  --radius:12px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{
+  margin:0;background:var(--bg);color:var(--txt);
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,system-ui,sans-serif;
+  font-size:14px;line-height:1.5;padding-bottom:60px;
+}
+header{padding:20px 16px 8px;text-align:center}
+header h1{margin:0;font-size:20px;letter-spacing:.5px}
+header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.save-status{margin-top:8px;font-size:12px;color:var(--muted)}
+.save-status .on{color:var(--pos);font-weight:700}
+.wrap{max-width:1500px;margin:0 auto;padding:0 12px}
+
+/* ===== Cash-flow dashboard ===== */
+.dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;position:relative;overflow:hidden}
+.card .lbl{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.card .val{font-size:24px;font-weight:800;margin-top:6px;letter-spacing:.3px}
+.card .sub{font-size:11px;color:var(--muted);margin-top:4px}
+.card.hl{border-color:var(--accent)}
+.card.hl .val{color:var(--accent)}
+.card.deposit-c{border-color:var(--deposit)}
+.card.deposit-c .val{color:var(--deposit)}
+.val.pos{color:var(--pos)} .val.neg{color:var(--neg)}
+.tip{cursor:help;border:1px solid var(--muted);color:var(--muted);border-radius:50%;width:15px;height:15px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;line-height:1}
+.flow-note{background:var(--panel2);border:1px dashed var(--line);border-radius:var(--radius);padding:12px 16px;color:var(--muted);font-size:12.5px;margin-bottom:16px}
+.flow-note b{color:var(--txt)}
+
+/* ===== controls ===== */
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.btn{background:var(--accent2);color:#fff;border:none;border-radius:9px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;transition:.15s}
+.btn:hover{filter:brightness(1.12)}
+.btn.sec{background:var(--panel2);border:1px solid var(--line)}
+.btn.ok{background:var(--pos);color:#06311f}
+.btn.exp{background:#1f9d6b}
+.btn.danger{background:#7a2230}
+.btn.sm{padding:5px 9px;font-size:12px}
+.spacer{flex:1}
+.search,.filter{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:8px 11px;font-size:13px}
+.search{min-width:140px}
+
+/* ===== table ===== */
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:1300px}
+th,td{padding:7px 8px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+thead th{background:var(--panel2);position:sticky;top:0;font-size:12px;color:var(--muted);font-weight:700;z-index:2}
+thead th.calc{color:var(--accent)}
+thead th.dep{color:var(--deposit)}
+thead th.lines{color:var(--warn)}
+.lines-cell input{border-color:var(--warn);width:60px}
+tbody tr:hover{background:#1a2640}
+td input,td select{background:#0c1424;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:6px 7px;font-size:13px;width:100%;text-align:right}
+td select,td input[type=date]{text-align:left}
+td input.name{text-align:left}
+td .num{width:92px} td .name{width:120px} td .date{width:130px} td .period{width:64px}
+.calc-cell{font-weight:800;font-variant-numeric:tabular-nums}
+.calc-cell.pos{color:var(--pos)} .calc-cell.neg{color:var(--neg)}
+.dep-cell input{border-color:var(--deposit)}
+.ret-toggle{border:1px solid var(--line);background:#0c1424;color:var(--muted);border-radius:7px;padding:6px 8px;font-size:11px;cursor:pointer;font-weight:700;white-space:nowrap}
+.ret-toggle.returned{background:rgba(55,211,155,.15);color:var(--pos);border-color:var(--pos)}
+.ret-toggle.tied{background:rgba(167,139,250,.15);color:var(--deposit);border-color:var(--deposit)}
+.rowbtn{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:6px;width:26px;height:26px;cursor:pointer;font-size:13px}
+.rowbtn:hover{color:#fff}
+.rowbtn.del:hover{background:#7a2230;border-color:#7a2230;color:#fff}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+
+/* ===== groups ===== */
+.grouparea{margin:20px 0}
+.grouparea h3{font-size:14px;margin:0 0 10px;color:var(--muted)}
+.glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.gcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.gcard .gname{font-weight:800;margin-bottom:6px}
+.gcard .grow{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;margin:2px 0}
+.gcard .gactions{display:flex;gap:6px;margin-top:10px}
+
+/* ===== modal ===== */
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto}
+.modal.open{display:flex}
+.modal-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);max-width:1000px;width:100%;padding:18px}
+.modal-card h2{margin:0 0 4px;font-size:17px}
+.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.x{cursor:pointer;color:var(--muted);font-size:22px;line-height:1}
+.colgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;margin:10px 0}
+.colgrid label{display:flex;gap:6px;align-items:center;font-size:12.5px;background:var(--panel2);padding:7px 9px;border-radius:7px;cursor:pointer}
+.field{margin:10px 0}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.field input{background:#0c1424;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:9px;width:100%}
+.modal-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+
+footer{text-align:center;color:var(--muted);font-size:12px;margin:30px 0 10px}
+
+/* ===== mobile card view ===== */
+.mcards{display:none}
+@media(max-width:820px){
+  .tablebox{display:none}
+  .mcards{display:grid;gap:12px}
+  .mcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+  .mcard .mhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .mcard .mtitle{font-weight:800}
+  .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .mfield{display:flex;flex-direction:column;gap:3px}
+  .mfield label{font-size:11px;color:var(--muted)}
+  .mfield.calc{grid-column:span 2;background:var(--panel2);padding:8px;border-radius:8px;flex-direction:row;justify-content:space-between;align-items:center}
+  .mfield.calc .v{font-weight:800;font-size:16px}
+  .mfield input,.mfield select{background:#0c1424;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:8px;width:100%}
+  .mfield input.dep{border-color:var(--deposit)}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>法人MNP 収支・キャッシュフロー計算ツール</h1>
+  <p>預託金（戻ってくるお金）を分離して、最終利益と資金繰りを同時に把握</p>
+  <div class="save-status">自動保存 <span class="on">ON</span>（入力すると自動でブラウザに保存）</div>
+</header>
+
+<div class="wrap">
+
+  <!-- Dashboard -->
+  <div class="dash">
+    <div class="card hl">
+      <div class="lbl">合計想定収益（最終利益）<span class="tip" title="預託金は戻るため損益に含めません。&#10;(CB+端末販売額) − (月額×期間+手数料+手配料+弾代+端末購入額) の合計">?</span></div>
+      <div class="val" id="d-profit">0円</div>
+      <div class="sub">預託金を除いた、最終的に残る利益</div>
+    </div>
+    <div class="card deposit-c">
+      <div class="lbl">拘束中の預託金<span class="tip" title="未返却の預託金合計。今この金額が戻ってきていません（寝ている資金）">?</span></div>
+      <div class="val" id="d-tied">0円</div>
+      <div class="sub">戻ってくる予定の資金（未返却分）</div>
+    </div>
+    <div class="card">
+      <div class="lbl">現在のネットCF<span class="tip" title="実収入(CB+端末販売+返却済預託金) − 実支出(預託金+経費+端末購入)。&#10;預託金返却前はマイナスに振れます">?</span></div>
+      <div class="val" id="d-netcf">0円</div>
+      <div class="sub">今の手元の増減（預託金の出入り込み）</div>
+    </div>
+    <div class="card">
+      <div class="lbl">預託金 総額 / 返却済</div>
+      <div class="val" id="d-deptotal" style="font-size:20px">0円</div>
+      <div class="sub" id="d-depreturned">返却済み: 0円</div>
+    </div>
+    <div class="card">
+      <div class="lbl">契約数 / 回線数</div>
+      <div class="val" id="d-count">0件</div>
+      <div class="sub" id="d-avg">平均利益: 0円</div>
+    </div>
+  </div>
+
+  <div class="flow-note">
+    💡 <b>預託金の考え方</b>：法人MNPの預託金は<b>必ず戻る</b>お金なので「<b>最終利益</b>」には影響しません。
+    一方で支払った瞬間に<b>キャッシュが拘束</b>されるため、「拘束中の預託金」と「現在のネットCF」で資金繰りを確認してください。
+    全額返却されると <b>ネットCF＝最終利益</b> に一致します。
+    <br>📊 <b>金額はすべて「1回線あたり」で入力</b>します。<span style="color:var(--warn)">× 回線数</span>を掛けた合計で収支を計算（必要経費・想定収益それぞれに回線数欄あり）。預託金合計＝〔1回線あたり預託金 × 必要経費側の回線数〕で集計します。
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn" id="add">＋ 新規契約</button>
+    <button class="btn ok" id="savegroup">💾 グループ保存</button>
+    <button class="btn exp" id="export">⬇ CSV出力</button>
+    <button class="btn danger sm" id="clear">全削除</button>
+    <div class="spacer"></div>
+    <input class="search" id="search" placeholder="🔍 検索（キャリア・端末名）">
+    <select class="filter" id="filter">
+      <option value="">全キャリア</option>
+    </select>
+  </div>
+
+  <!-- Table (PC) -->
+  <div class="tablebox">
+    <table>
+      <thead><tr>
+        <th><input type="checkbox" id="selall" title="全選択"></th>
+        <th>操作</th>
+        <th>契約日</th>
+        <th>キャリア</th>
+        <th># 月額</th>
+        <th># 期間(月)</th>
+        <th># 弾代</th>
+        <th># 手数料</th>
+        <th># 手配料</th>
+        <th class="lines">× 回線数</th>
+        <th class="calc">Σ 必要経費</th>
+        <th># CB</th>
+        <th>購入端末</th>
+        <th># 端末購入額</th>
+        <th># 端末販売額</th>
+        <th class="lines">× 回線数</th>
+        <th class="calc">Σ 想定収益</th>
+        <th class="dep"># 預託金</th>
+        <th class="dep">返却状況</th>
+        <th>売却日</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <!-- Cards (mobile) -->
+  <div class="mcards" id="mcards"></div>
+
+  <!-- Groups -->
+  <div class="grouparea">
+    <button class="btn sec" id="togglegroups">📁 保存済みグループを表示 / 非表示</button>
+    <div id="grouppanel" style="display:none;margin-top:14px">
+      <h3>保存済みグループ</h3>
+      <input class="search" id="gsearch" placeholder="🔍 グループ名で検索" style="margin-bottom:12px;width:100%;max-width:320px">
+      <div class="glist" id="glist"></div>
+    </div>
+  </div>
+
+  <footer>© 2025 法人MNP 収支・キャッシュフロー計算ツール</footer>
+</div>
+
+<!-- Export modal -->
+<div class="modal" id="expmodal">
+  <div class="modal-card" style="max-width:560px">
+    <div class="modal-head"><h2>CSVエクスポート</h2><span class="x" data-close>&times;</span></div>
+    <p style="color:var(--muted);font-size:13px"><span id="exp-count">0</span> 件を出力します（選択がなければ表示中の全件）。</p>
+    <h3 style="font-size:13px;color:var(--muted);margin:10px 0 4px">出力する列</h3>
+    <div class="colgrid" id="colgrid"></div>
+    <div class="field"><label>ファイル名</label><input id="expfilename" value="法人MNP収支データ"><small style="color:var(--muted)">.csv が自動付与されます</small></div>
+    <div class="modal-actions">
+      <button class="btn exp" id="dl-go">ダウンロード</button>
+      <button class="btn sec" data-close>キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<!-- Group detail modal -->
+<div class="modal" id="gmodal">
+  <div class="modal-card">
+    <div class="modal-head"><h2 id="gm-name">グループ詳細</h2><span class="x" data-close>&times;</span></div>
+    <div style="color:var(--muted);font-size:13px;margin-bottom:10px">
+      <span id="gm-date"></span> ／ 契約 <span id="gm-count"></span>件 ／
+      最終利益 <b id="gm-profit" style="color:var(--accent)"></b> ／
+      拘束預託金 <b id="gm-tied" style="color:var(--deposit)"></b>
+    </div>
+    <div class="tablebox" style="min-width:0">
+      <table style="min-width:1050px"><thead><tr>
+        <th>契約日</th><th>キャリア</th><th>月額</th><th>期間</th><th>弾代</th><th>手数料</th><th>手配料</th><th>回線</th>
+        <th>必要経費</th><th>CB</th><th>端末</th><th>購入額</th><th>販売額</th><th>回線</th><th>想定収益</th><th>預託金計</th><th>返却</th><th>売却日</th>
+      </tr></thead><tbody id="gm-body"></tbody></table>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="gm-load">この内容を読み込む</button>
+      <button class="btn danger sm" id="gm-delete">このグループを削除</button>
+      <button class="btn sec" data-close>閉じる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const STORE_KEY="mnp_corp_calc_v1";
+const GROUP_KEY="mnp_corp_groups_v1";
+const CARRIERS=["docomo","au","SoftBank","UQ mobile","Y!mobile","rakuten","LINEMO","ahamo","povo","その他"];
+
+const COLS=[
+  {k:"contractDate",label:"契約日"},
+  {k:"carrier",label:"キャリア"},
+  {k:"monthlyFee",label:"月額(1回線)",num:1},
+  {k:"period",label:"契約期間(月)",num:1},
+  {k:"bulletCost",label:"弾代(1回線)",num:1},
+  {k:"fee",label:"手数料(1回線)",num:1},
+  {k:"arrangementFee",label:"手配料(1回線)",num:1},
+  {k:"linesCost",label:"回線数(必要経費)",num:1},
+  {k:"expenses",label:"必要経費合計",calc:1},
+  {k:"cashback",label:"CB(1回線)",num:1},
+  {k:"deviceName",label:"購入端末"},
+  {k:"devicePurchase",label:"端末購入額(1回線)",num:1},
+  {k:"deviceSelling",label:"端末販売額(1回線)",num:1},
+  {k:"linesRevenue",label:"回線数(想定収益)",num:1},
+  {k:"profit",label:"想定収益合計",calc:1},
+  {k:"deposit",label:"預託金(1回線)",num:1},
+  {k:"depositTotal",label:"預託金合計",calc:1},
+  {k:"depositReturned",label:"預託金返却",bool:1},
+  {k:"sellingDate",label:"売却日"},
+];
+
+let state={contracts:[]};
+
+/* ---------- utils ---------- */
+const $=s=>document.querySelector(s);
+const n=v=>{const x=parseFloat(v);return isNaN(x)?0:x;};
+const yen=v=>Math.round(v).toLocaleString("ja-JP")+"円";
+function today(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
+
+function calc(c){
+  // 回線数（未設定の既存データは1回線として扱う）
+  const lc = (c.linesCost==null||c.linesCost==="")?1:n(c.linesCost);
+  const lr = (c.linesRevenue==null||c.linesRevenue==="")?1:n(c.linesRevenue);
+  c.linesCost=lc; c.linesRevenue=lr;
+  // 1回線あたりの必要経費 → ×回線数 = 必要経費合計
+  c.perLineExpense = n(c.monthlyFee)*n(c.period) + n(c.fee) + n(c.arrangementFee) + n(c.bulletCost);
+  c.expenses = c.perLineExpense * lc;
+  // 1回線あたりの粗利(CB+端末販売−端末購入) → ×回線数 − 必要経費合計 = 想定収益合計
+  c.perLineProfit = n(c.cashback) + n(c.deviceSelling) - n(c.devicePurchase);
+  c.profit   = c.perLineProfit * lr - c.expenses;
+  // 預託金合計 = 1回線あたり預託金 × 回線数(必要経費側)
+  c.depositTotal = n(c.deposit) * lc;
+  return c;
+}
+function newContract(){
+  return calc({
+    id:uid(), contractDate:today(), carrier:"docomo", carrierOther:"",
+    monthlyFee:0, period:0, bulletCost:0, fee:0, arrangementFee:0, linesCost:1,
+    cashback:0, deviceName:"", devicePurchase:0, deviceSelling:0, linesRevenue:1,
+    deposit:0, depositReturned:false, sellingDate:""
+  });
+}
+
+/* ---------- persistence ---------- */
+function save(){localStorage.setItem(STORE_KEY,JSON.stringify(state));}
+function load(){try{const r=localStorage.getItem(STORE_KEY);if(r)state=JSON.parse(r);}catch(e){}state.contracts=(state.contracts||[]).map(calc);}
+function getGroups(){try{return JSON.parse(localStorage.getItem(GROUP_KEY))||[];}catch(e){return [];}}
+function setGroups(g){localStorage.setItem(GROUP_KEY,JSON.stringify(g));}
+
+/* ---------- filtering ---------- */
+function visibleContracts(){
+  const q=$("#search").value.trim().toLowerCase();
+  const f=$("#filter").value;
+  return state.contracts.filter(c=>{
+    const carrierName=c.carrier==="その他"?(c.carrierOther||""):c.carrier;
+    if(f && carrierName!==f) return false;
+    if(q){const blob=(carrierName+" "+(c.deviceName||"")).toLowerCase();if(!blob.includes(q))return false;}
+    return true;
+  });
+}
+
+/* ---------- render ---------- */
+function carrierSelect(c){
+  let o=CARRIERS.map(x=>`<option value="${x}"${c.carrier===x?" selected":""}>${x}</option>`).join("");
+  let extra = c.carrier==="その他"
+    ? `<input class="name" data-f="carrierOther" value="${esc(c.carrierOther||"")}" placeholder="キャリア名" style="margin-top:4px">` : "";
+  return `<select data-f="carrier">${o}</select>${extra}`;
+}
+function esc(s){return String(s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m]));}
+
+function render(){
+  const list=visibleContracts();
+  renderTable(list);
+  renderCards(list);
+  renderDash();
+  buildFilterOptions();
+}
+
+function renderTable(list){
+  const tb=$("#tbody");
+  if(!list.length){tb.innerHTML=`<tr><td colspan="20" class="empty">契約データがありません。「＋ 新規契約」から追加してください。</td></tr>`;return;}
+  tb.innerHTML=list.map(c=>{
+    const ret=c.depositReturned;
+    return `<tr data-id="${c.id}">
+      <td><input type="checkbox" class="sel"></td>
+      <td style="display:flex;gap:4px;justify-content:center">
+        <button class="rowbtn dup" title="複製">⧉</button>
+        <button class="rowbtn del" title="削除">✕</button>
+      </td>
+      <td><input class="date" type="date" data-f="contractDate" value="${esc(c.contractDate)}"></td>
+      <td>${carrierSelect(c)}</td>
+      <td><input class="num" type="number" data-f="monthlyFee" value="${c.monthlyFee}"></td>
+      <td><input class="period" type="number" data-f="period" value="${c.period}"></td>
+      <td><input class="num" type="number" data-f="bulletCost" value="${c.bulletCost}"></td>
+      <td><input class="num" type="number" data-f="fee" value="${c.fee}"></td>
+      <td><input class="num" type="number" data-f="arrangementFee" value="${c.arrangementFee}"></td>
+      <td class="lines-cell"><input class="period" type="number" min="0" data-f="linesCost" value="${c.linesCost}"></td>
+      <td class="calc-cell">${yen(c.expenses)}</td>
+      <td><input class="num" type="number" data-f="cashback" value="${c.cashback}"></td>
+      <td><input class="name" data-f="deviceName" value="${esc(c.deviceName)}" placeholder="機種名"></td>
+      <td><input class="num" type="number" data-f="devicePurchase" value="${c.devicePurchase}"></td>
+      <td><input class="num" type="number" data-f="deviceSelling" value="${c.deviceSelling}"></td>
+      <td class="lines-cell"><input class="period" type="number" min="0" data-f="linesRevenue" value="${c.linesRevenue}"></td>
+      <td class="calc-cell ${c.profit>=0?"pos":"neg"}">${yen(c.profit)}</td>
+      <td class="dep-cell"><input class="num" type="number" data-f="deposit" value="${c.deposit}"></td>
+      <td><button class="ret-toggle ${ret?"returned":"tied"}" data-toggle="depositReturned">${ret?"返却済み":"未返却"}</button></td>
+      <td><input class="date" type="date" data-f="sellingDate" value="${esc(c.sellingDate)}"></td>
+    </tr>`;
+  }).join("");
+}
+
+function renderCards(list){
+  const box=$("#mcards");
+  if(!list.length){box.innerHTML=`<div class="empty">契約データがありません</div>`;return;}
+  box.innerHTML=list.map(c=>{
+    const ret=c.depositReturned;
+    const fld=(label,k,type="number",cls="")=>`<div class="mfield"><label>${label}</label><input class="${cls}" type="${type}" data-f="${k}" value="${type==='number'?c[k]:esc(c[k])}"></div>`;
+    return `<div class="mcard" data-id="${c.id}">
+      <div class="mhead">
+        <span class="mtitle">${c.carrier==="その他"?esc(c.carrierOther||"その他"):c.carrier}</span>
+        <span style="display:flex;gap:4px"><button class="rowbtn dup">⧉</button><button class="rowbtn del">✕</button></span>
+      </div>
+      <div class="mgrid">
+        <div class="mfield"><label>契約日</label><input type="date" data-f="contractDate" value="${esc(c.contractDate)}"></div>
+        <div class="mfield"><label>キャリア</label>${carrierSelect(c)}</div>
+        ${fld("月額(1回線)","monthlyFee")}${fld("契約期間(月)","period")}
+        ${fld("弾代(1回線)","bulletCost")}${fld("手数料(1回線)","fee")}
+        ${fld("手配料(1回線)","arrangementFee")}${fld("回線数(必要経費)","linesCost")}
+        <div class="mfield calc"><label>必要経費合計</label><span class="v">${yen(c.expenses)}</span></div>
+        ${fld("CB(1回線)","cashback")}${fld("購入端末","deviceName","text")}
+        ${fld("端末購入額(1回線)","devicePurchase")}${fld("端末販売額(1回線)","deviceSelling")}
+        ${fld("回線数(想定収益)","linesRevenue")}
+        <div class="mfield calc"><label>想定収益合計</label><span class="v" style="color:${c.profit>=0?'var(--pos)':'var(--neg)'}">${yen(c.profit)}</span></div>
+        <div class="mfield"><label>預託金(1回線)</label><input class="dep" type="number" data-f="deposit" value="${c.deposit}"></div>
+        <div class="mfield"><label>預託金返却</label><button class="ret-toggle ${ret?"returned":"tied"}" data-toggle="depositReturned">${ret?"返却済み":"未返却"}</button></div>
+        <div class="mfield calc"><label>預託金合計</label><span class="v" style="color:var(--deposit)">${yen(c.depositTotal)}</span></div>
+        <div class="mfield"><label>売却日</label><input type="date" data-f="sellingDate" value="${esc(c.sellingDate)}"></div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function summarize(list){
+  let profit=0,depTotal=0,depTied=0,actualOut=0,actualIn=0,lines=0;
+  list.forEach(c=>{
+    calc(c);
+    const lr=c.linesRevenue, dep=c.depositTotal;
+    profit+=c.profit;
+    depTotal+=dep;
+    depTied += c.depositReturned?0:dep;
+    actualOut += dep + c.expenses + n(c.devicePurchase)*lr;
+    actualIn  += (n(c.cashback)+n(c.deviceSelling))*lr + (c.depositReturned?dep:0);
+    lines += c.linesCost;
+  });
+  return {profit,depTotal,depTied,depReturned:depTotal-depTied,netcf:actualIn-actualOut,count:list.length,lines};
+}
+
+function renderDash(){
+  const s=summarize(state.contracts);
+  $("#d-profit").textContent=yen(s.profit);
+  $("#d-profit").className="val "+(s.profit>=0?"pos":"neg");
+  $("#d-tied").textContent=yen(s.depTied);
+  $("#d-netcf").textContent=yen(s.netcf);
+  $("#d-netcf").className="val "+(s.netcf>=0?"pos":"neg");
+  $("#d-deptotal").textContent=yen(s.depTotal);
+  $("#d-depreturned").textContent="返却済み: "+yen(s.depReturned);
+  $("#d-count").textContent=s.count+"件";
+  $("#d-avg").textContent="合計 "+s.lines+"回線 ・ 平均 "+(s.count?yen(s.profit/s.count):"0円");
+}
+
+function buildFilterOptions(){
+  const sel=$("#filter");const cur=sel.value;
+  const used=new Set(state.contracts.map(c=>c.carrier==="その他"?(c.carrierOther||"その他"):c.carrier).filter(Boolean));
+  const all=[...new Set([...CARRIERS.filter(x=>x!=="その他"),...used])];
+  sel.innerHTML=`<option value="">全キャリア</option>`+all.map(x=>`<option value="${esc(x)}"${cur===x?" selected":""}>${esc(x)}</option>`).join("");
+}
+
+/* ---------- mutations ---------- */
+function findById(id){return state.contracts.find(c=>c.id===id);}
+function onField(id,f,val){
+  const c=findById(id);if(!c)return;
+  const numFields=["monthlyFee","period","bulletCost","fee","arrangementFee","linesCost","cashback","devicePurchase","deviceSelling","linesRevenue","deposit"];
+  c[f]= numFields.includes(f)? n(val): val;
+  calc(c);save();
+}
+
+/* ---------- events ---------- */
+function bindRowEvents(container){
+  container.addEventListener("input",e=>{
+    const f=e.target.getAttribute("data-f");if(!f)return;
+    const row=e.target.closest("[data-id]");if(!row)return;
+    onField(row.dataset.id,f,e.target.value);
+    // live-update only calc cells & dashboard (avoid full re-render so focus stays)
+    const c=findById(row.dataset.id);
+    refreshCalc(row.dataset.id,c);
+    renderDash();
+  });
+  container.addEventListener("change",e=>{
+    const f=e.target.getAttribute("data-f");
+    if(f==="carrier"){const row=e.target.closest("[data-id]");onField(row.dataset.id,"carrier",e.target.value);render();}
+  });
+  container.addEventListener("click",e=>{
+    const row=e.target.closest("[data-id]");if(!row)return;const id=row.dataset.id;
+    if(e.target.classList.contains("del")){
+      if(confirm("この契約を削除しますか？")){state.contracts=state.contracts.filter(c=>c.id!==id);save();render();}
+    }else if(e.target.classList.contains("dup")){
+      const c=findById(id);const copy=JSON.parse(JSON.stringify(c));copy.id=uid();
+      const idx=state.contracts.findIndex(x=>x.id===id);state.contracts.splice(idx+1,0,copy);save();render();
+    }else if(e.target.dataset.toggle==="depositReturned"){
+      const c=findById(id);c.depositReturned=!c.depositReturned;save();render();
+    }
+  });
+}
+function refreshCalc(id,c){
+  document.querySelectorAll(`[data-id="${id}"]`).forEach(row=>{
+    const cells=row.querySelectorAll(".calc-cell, .mfield.calc .v");
+    // PC table
+    const calcCells=row.querySelectorAll(".calc-cell");
+    if(calcCells.length>=2){
+      calcCells[0].textContent=yen(c.expenses);
+      calcCells[1].textContent=yen(c.profit);
+      calcCells[1].className="calc-cell "+(c.profit>=0?"pos":"neg");
+    }
+    // mobile card
+    const mc=row.querySelectorAll(".mfield.calc .v");
+    if(mc.length>=2){mc[0].textContent=yen(c.expenses);mc[1].textContent=yen(c.profit);mc[1].style.color=c.profit>=0?"var(--pos)":"var(--neg)";}
+  });
+}
+
+/* ---------- groups ---------- */
+function saveGroup(){
+  if(!state.contracts.length){alert("保存する契約がありません。");return;}
+  const name=prompt("グループ名を入力してください：","契約セット "+today());
+  if(!name)return;
+  const groups=getGroups();
+  groups.unshift({id:uid(),name,date:new Date().toLocaleString("ja-JP"),contracts:JSON.parse(JSON.stringify(state.contracts))});
+  setGroups(groups);renderGroups();alert("「"+name+"」を保存しました。");
+}
+function renderGroups(){
+  const q=$("#gsearch").value.trim().toLowerCase();
+  const groups=getGroups().filter(g=>!q||g.name.toLowerCase().includes(q));
+  const box=$("#glist");
+  if(!groups.length){box.innerHTML=`<div class="empty">保存済みグループはありません</div>`;return;}
+  box.innerHTML=groups.map(g=>{
+    const s=summarize(g.contracts.map(calc));
+    return `<div class="gcard" data-gid="${g.id}">
+      <div class="gname">${esc(g.name)}</div>
+      <div class="grow"><span>保存日</span><span>${esc(g.date)}</span></div>
+      <div class="grow"><span>契約数</span><span>${g.contracts.length}件</span></div>
+      <div class="grow"><span>最終利益</span><span style="color:${s.profit>=0?'var(--pos)':'var(--neg)'}">${yen(s.profit)}</span></div>
+      <div class="grow"><span>拘束預託金</span><span style="color:var(--deposit)">${yen(s.depTied)}</span></div>
+      <div class="gactions"><button class="btn sm detail">詳細</button><button class="btn sm ok loadg">読込</button></div>
+    </div>`;
+  }).join("");
+}
+
+let currentGroupId=null;
+function openGroupDetail(gid){
+  const g=getGroups().find(x=>x.id===gid);if(!g)return;currentGroupId=gid;
+  const s=summarize(g.contracts.map(calc));
+  $("#gm-name").textContent=g.name;$("#gm-date").textContent=g.date;
+  $("#gm-count").textContent=g.contracts.length;$("#gm-profit").textContent=yen(s.profit);$("#gm-tied").textContent=yen(s.depTied);
+  $("#gm-body").innerHTML=g.contracts.map(calc).map(c=>`<tr>
+    <td>${esc(c.contractDate)}</td><td>${c.carrier==="その他"?esc(c.carrierOther||""):c.carrier}</td>
+    <td>${yen(n(c.monthlyFee))}</td><td>${c.period}</td><td>${yen(n(c.bulletCost))}</td><td>${yen(n(c.fee))}</td><td>${yen(n(c.arrangementFee))}</td><td>${c.linesCost}</td>
+    <td>${yen(c.expenses)}</td><td>${yen(n(c.cashback))}</td><td>${esc(c.deviceName)}</td><td>${yen(n(c.devicePurchase))}</td><td>${yen(n(c.deviceSelling))}</td><td>${c.linesRevenue}</td>
+    <td style="color:${c.profit>=0?'var(--pos)':'var(--neg)'}">${yen(c.profit)}</td>
+    <td style="color:var(--deposit)">${yen(c.depositTotal)}</td><td>${c.depositReturned?"済":"未"}</td><td>${esc(c.sellingDate)}</td>
+  </tr>`).join("");
+  $("#gmodal").classList.add("open");
+}
+function loadGroup(gid){
+  const g=getGroups().find(x=>x.id===gid);if(!g)return;
+  if(state.contracts.length && !confirm("現在の契約を置き換えて読み込みますか？")) return;
+  state.contracts=JSON.parse(JSON.stringify(g.contracts)).map(c=>{if(!c.id)c.id=uid();return calc(c);});
+  save();render();$("#gmodal").classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});
+}
+
+/* ---------- CSV export ---------- */
+function openExport(){
+  const grid=$("#colgrid");
+  grid.innerHTML=COLS.map(c=>`<label><input type="checkbox" checked data-col="${c.k}"> ${c.label}</label>`).join("");
+  const selected=getSelectedIds();
+  const list=selected.length?state.contracts.filter(c=>selected.includes(c.id)):visibleContracts();
+  $("#exp-count").textContent=list.length;
+  $("#expmodal").classList.add("open");
+}
+function getSelectedIds(){
+  return [...document.querySelectorAll("#tbody .sel:checked")].map(cb=>cb.closest("[data-id]").dataset.id);
+}
+function doExport(){
+  const cols=COLS.filter(c=>document.querySelector(`[data-col="${c.k}"]`).checked);
+  const selected=getSelectedIds();
+  const list=selected.length?state.contracts.filter(c=>selected.includes(c.id)):visibleContracts();
+  const header=cols.map(c=>c.label);
+  const rows=list.map(c=>cols.map(col=>{
+    let v=c[col.k];
+    if(col.k==="carrier"&&c.carrier==="その他")v=c.carrierOther||"その他";
+    if(col.bool)v=v?"返却済み":"未返却";
+    if(col.calc)v=Math.round(c[col.k]);
+    return csvCell(v);
+  }));
+  // summary footer
+  const s=summarize(list);
+  let csv="﻿"+[header.join(","),...rows.map(r=>r.join(","))].join("\r\n");
+  csv+="\r\n\r\n"+["合計想定収益（最終利益）",Math.round(s.profit)].join(",");
+  csv+="\r\n"+["拘束中の預託金",Math.round(s.depTied)].join(",");
+  csv+="\r\n"+["現在のネットCF",Math.round(s.netcf)].join(",");
+  csv+="\r\n"+["預託金総額",Math.round(s.depTotal)].join(",");
+  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download=($("#expfilename").value||"export")+".csv";a.click();URL.revokeObjectURL(a.href);
+  $("#expmodal").classList.remove("open");
+}
+function csvCell(v){v=String(v==null?"":v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+
+/* ---------- init ---------- */
+function init(){
+  load();
+  buildFilterOptions();
+  render();
+  renderGroups();
+
+  $("#add").onclick=()=>{state.contracts.push(newContract());save();render();$("#search").value="";$("#filter").value="";};
+  $("#clear").onclick=()=>{if(confirm("表示中の全契約データを削除します。よろしいですか？（保存済みグループは消えません）")){state.contracts=[];save();render();}};
+  $("#savegroup").onclick=saveGroup;
+  $("#export").onclick=openExport;
+  $("#dl-go").onclick=doExport;
+  $("#search").oninput=render;
+  $("#filter").onchange=render;
+  $("#selall").onchange=e=>document.querySelectorAll("#tbody .sel").forEach(cb=>cb.checked=e.target.checked);
+  $("#togglegroups").onclick=()=>{const p=$("#grouppanel");p.style.display=p.style.display==="none"?"block":"none";};
+  $("#gsearch").oninput=renderGroups;
+
+  bindRowEvents($("#tbody"));
+  bindRowEvents($("#mcards"));
+
+  $("#glist").addEventListener("click",e=>{
+    const card=e.target.closest("[data-gid]");if(!card)return;const gid=card.dataset.gid;
+    if(e.target.classList.contains("detail"))openGroupDetail(gid);
+    else if(e.target.classList.contains("loadg"))loadGroup(gid);
+  });
+  $("#gm-load").onclick=()=>loadGroup(currentGroupId);
+  $("#gm-delete").onclick=()=>{
+    if(confirm("このグループを削除しますか？")){setGroups(getGroups().filter(g=>g.id!==currentGroupId));renderGroups();$("#gmodal").classList.remove("open");}
+  };
+  document.querySelectorAll("[data-close]").forEach(el=>el.onclick=()=>el.closest(".modal").classList.remove("open"));
+  document.querySelectorAll(".modal").forEach(m=>m.addEventListener("click",e=>{if(e.target===m)m.classList.remove("open");}));
+}
+document.addEventListener("DOMContentLoaded",init);
+</script>
+</body>
+</html>
